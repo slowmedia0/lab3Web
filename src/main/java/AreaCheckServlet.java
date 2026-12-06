@@ -1,3 +1,4 @@
+import jakarta.servlet.DispatcherType;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
 import jakarta.servlet.http.HttpServlet;
@@ -22,17 +23,24 @@ public class AreaCheckServlet extends HttpServlet {
     }
 
     @Override
+    protected void service(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
+        if (req.getDispatcherType() != DispatcherType.FORWARD) {
+            resp.sendError(HttpServletResponse.SC_FORBIDDEN);
+            return;
+        }
+        super.service(req, resp);
+    }
+
+    @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
-        if (request.getParameter("clear")!=null){
-            if (repository.clearPoints()){
+        if (request.getParameter("clear") != null) {
+            if (repository.clearPoints()) {
                 sendJsonResponse(response, 200, "{\"cleared\": true}");
-            }
-            else {
+            } else {
                 sendJsonResponse(response, 500, "{\"error\": \"Storage error!\"}");
             }
-        }
-        else if (request.getParameter("pageNumber")!=null && request.getParameter("pageSize")!=null){
-            String pageNumberStr =  request.getParameter("pageNumber");
+        } else if (request.getParameter("pageNumber") != null && request.getParameter("pageSize") != null) {
+            String pageNumberStr = request.getParameter("pageNumber");
             String pageSizeStr = request.getParameter("pageSize");
 
             boolean isValid = validator.validatePageDbNumberStr(pageNumberStr) &&
@@ -43,9 +51,8 @@ public class AreaCheckServlet extends HttpServlet {
                 return;
             }
 
-            int pageNumber, pageSize;
-            pageNumber = Integer.parseInt(pageNumberStr.trim().replace(",", "."));
-            pageSize = Integer.parseInt(pageSizeStr.trim().replace(",", "."));
+            int pageNumber = Integer.parseInt(pageNumberStr.trim().replace(",", "."));
+            int pageSize = Integer.parseInt(pageSizeStr.trim().replace(",", "."));
 
             int totalPages = repository.getTotalPages(pageSize);
             String pointsJson = repository.getPointsPage(pageNumber, pageSize);
@@ -56,61 +63,84 @@ public class AreaCheckServlet extends HttpServlet {
             );
 
             sendJsonResponse(response, 200, jsonResponse);
-        }
-        else {
+        } else {
             sendJsonResponse(response, 400, "{\"error\": \"Unsupported parameters\"}");
         }
     }
 
     @Override
-    protected void doPost(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
-        if (request.getParameter("x")!=null && request.getParameter("y")!=null && request.getParameter("r")!=null){
-            long startTime = System.nanoTime();
-            String xStr =  request.getParameter("x");
-            String yStr = request.getParameter("y");
-            String rStr = request.getParameter("r");
+    protected void doPost(HttpServletRequest request, HttpServletResponse response)
+            throws ServletException, IOException {
 
-            boolean isValid = validator.validateX(xStr)
-                    && validator.validateY(yStr)
-                    && validator.validateR(rStr);
+        boolean ajax = "XMLHttpRequest".equals(request.getHeader("X-Requested-With"));
 
-            String currentTime = LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS).toString();
+        String xStr = request.getParameter("x");
+        String yStr = request.getParameter("y");
+        String rStr = request.getParameter("r");
 
-            if (!isValid) {
-                long executionTime = System.nanoTime() - startTime;
+        if (xStr == null || yStr == null || rStr == null) {
+            if (ajax) {
+                sendJsonResponse(response, 400,
+                        "{\"error\":\"x, y and r are required\"}");
+            } else {
+                sendHtmlResponse(response, xStr, yStr, rStr, "Не все параметры переданы");
+            }
+            return;
+        }
 
-                repository.insertFailedAttempt(xStr, yStr, rStr);
+        long startTime = System.nanoTime();
 
+        boolean isValid = validator.validateX(xStr)
+                && validator.validateY(yStr)
+                && validator.validateR(rStr);
+
+        String currentTime = LocalDateTime.now()
+                .truncatedTo(ChronoUnit.SECONDS).toString();
+
+        if (!isValid) {
+            long executionTime = System.nanoTime() - startTime;
+            repository.insertFailedAttempt(xStr, yStr, rStr);
+
+            if (ajax) {
                 String jsonResponse = String.format(
-                        "{\"validatePoint\": false, \"popadanie\": false, \"currentTime\": \"%s\", \"executionTime\": \"%d ns\"}",
+                        "{\"validatePoint\":false,\"popadanie\":false,\"currentTime\":\"%s\",\"executionTime\":\"%d ns\"}",
                         currentTime, executionTime
                 );
                 sendJsonResponse(response, 400, jsonResponse);
-                return;
+            } else {
+                sendHtmlResponse(response, xStr, yStr, rStr,
+                        "Некорректные параметры");
             }
-
-            double x, y;
-            int r;
-            x = Double.parseDouble(xStr.trim().replace(",", "."));
-            y = Double.parseDouble(yStr.trim().replace(",", "."));
-            r = Integer.parseInt(rStr.trim());
-
-            boolean isHit = checkArea(x, y, r);
-            long executionTime = System.nanoTime() - startTime;
-
-            if (repository.insertPoint(x, y, r, isHit, executionTime)){
-                String jsonResponse = String.format(
-                        "{\"validatePoint\": %b, \"popadanie\": %b, \"currentTime\": \"%s\", \"executionTime\": \"%d ns\"}",
-                        isValid, isHit, currentTime, executionTime
-                );
-                sendJsonResponse(response, 200, jsonResponse);
-            }
-            else {
-                sendJsonResponse(response, 500, "{\"error\": \"Storage error!\"}");
-            }
+            return;
         }
-        else {
-            sendJsonResponse(response, 400, "{\"error\": \"x, y and r are required\"}");
+
+        double x = Double.parseDouble(xStr.trim().replace(",", "."));
+        double y = Double.parseDouble(yStr.trim().replace(",", "."));
+        int r = Integer.parseInt(rStr.trim());
+
+        boolean isHit = checkArea(x, y, r);
+        long executionTime = System.nanoTime() - startTime;
+
+        if (!repository.insertPoint(x, y, r, isHit, executionTime)) {
+            if (ajax) {
+                sendJsonResponse(response, 500,
+                        "{\"error\":\"Storage error!\"}");
+            } else {
+                sendHtmlResponse(response, xStr, yStr, rStr,
+                        "Ошибка сохранения результата");
+            }
+            return;
+        }
+
+        if (ajax) {
+            String jsonResponse = String.format(
+                    "{\"validatePoint\":true,\"popadanie\":%b,\"currentTime\":\"%s\",\"executionTime\":\"%d ns\"}",
+                    isHit, currentTime, executionTime
+            );
+            sendJsonResponse(response, 200, jsonResponse);
+        } else {
+            sendHtmlResponse(response, xStr, yStr, rStr,
+                    isHit ? "Попадание" : "Промах");
         }
     }
 
@@ -121,18 +151,70 @@ public class AreaCheckServlet extends HttpServlet {
         response.getWriter().write(json);
     }
 
+    private void sendHtmlResponse(HttpServletResponse response,
+                                  String x, String y, String r,
+                                  String result) throws IOException {
+
+        response.setContentType("text/html");
+        response.setCharacterEncoding("UTF-8");
+
+        String html = """
+            <!DOCTYPE html>
+            <html>
+            <head>
+                <meta charset="UTF-8">
+                <title>Результат проверки</title>
+            </head>
+            <body>
+                <h2>Результат проверки точки</h2>
+                <table border="1">
+                    <tr>
+                        <th>X</th>
+                        <th>Y</th>
+                        <th>R</th>
+                    </tr>
+                    <tr>
+                        <td>%s</td>
+                        <td>%s</td>
+                        <td>%s</td>
+                    </tr>
+                </table>
+                <h3>Результат: %s</h3>
+                <a href="%s">Вернуться к форме</a>
+            </body>
+            </html>
+            """.formatted(
+                escapeHtml(x),
+                escapeHtml(y),
+                escapeHtml(r),
+                escapeHtml(result),
+                requestContextPath()
+        );
+
+        response.getWriter().write(html);
+    }
+
+    private String requestContextPath() {
+        return getServletContext().getContextPath() + GlobalDefs.pathController;
+    }
+
+    private String escapeHtml(String value) {
+        if (value == null) return "";
+        return value.replace("&", "&amp;")
+                .replace("<", "&lt;")
+                .replace(">", "&gt;")
+                .replace("\"", "&quot;")
+                .replace("'", "&#39;");
+    }
 
     private static boolean checkArea(double x, double y, double r) {
-        // Прямоугольник
         if (x >= 0 && x <= r / 2 && y >= 0 && y <= r) {
             return true;
         }
-        // Четверть окружности
-        if (x >= 0 && y <= 0 && (Math.pow(x,2)+Math.pow(y,2)<=Math.pow(r / 2,2))){
+        if (x >= 0 && y <= 0 && (Math.pow(x, 2) + Math.pow(y, 2) <= Math.pow(r / 2, 2))) {
             return true;
         }
-        // Треугольник
-        if (x >= -r && x <= 0 && y >= 0 && y<=r && y <= (x + r)) {
+        if (x >= -r && x <= 0 && y >= 0 && y <= r && y <= (x + r)) {
             return true;
         }
         return false;

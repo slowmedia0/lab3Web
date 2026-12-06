@@ -1,4 +1,3 @@
-//Рисование
 const canvas = document.getElementById("canvas");
 const context = canvas.getContext("2d");
 
@@ -7,18 +6,15 @@ var yc = 200;
 var R = 70;
 
 context.beginPath();
-//Рисуем линию x
 context.moveTo(0, yc);
 context.lineTo(2 * xc, yc);
 
-//Рисуем линию y
 context.moveTo(xc, 2 * yc);
 context.lineTo(xc, 0);
 
 context.closePath();
 context.stroke();
 
-//Рисуем четверть окружности
 context.beginPath();
 context.moveTo(xc, yc);
 context.arc(xc, yc, R / 2, 0, Math.PI / 2, false);
@@ -28,7 +24,6 @@ context.globalAlpha = 0.45;
 context.fill();
 context.stroke();
 
-//Рисуем прямоугольник
 context.beginPath();
 context.moveTo(xc, yc);
 context.rect(xc, yc - R, R / 2, R);
@@ -38,7 +33,6 @@ context.globalAlpha = 0.45;
 context.fill();
 context.stroke();
 
-//Рисуем треугольник
 context.beginPath();
 context.moveTo(xc, yc);
 context.lineTo(xc - R, yc);
@@ -49,9 +43,6 @@ context.globalAlpha = 0.45;
 context.fill();
 context.stroke();
 
-//Засечки на осях, стрелочки и подписи 
-
-//Стрелочки
 context.beginPath();
 context.moveTo(2 * xc, yc);
 context.lineTo(2 * xc - 10, yc - 5);
@@ -65,7 +56,6 @@ context.lineTo(xc + 5, 0 + 10);
 context.closePath();
 context.stroke();
 
-//Засечки и подписи
 const crossLength = 5;
 const gapX = 5;
 const gapY = 5;
@@ -106,8 +96,6 @@ context.fillText("y", xc + 1.22 * gapX, 0);
 context.closePath();
 context.stroke();
 
-
-//Подстановка точки и валидация
 const form = document.forms["search"];
 var tableRaws = [];
 var x;
@@ -123,16 +111,17 @@ function logFront(level, message) {
 
 canvas.addEventListener("click", function(event) {
     if (!validateAndSetX()) {
-            const xError = document.getElementById("x-error");
-            xError.textContent = "Невозможно определить координаты: сначала выберите X на форме!";
-            xError.style.display = "block";
-            logFront("WARN", "Canvas click ignored: X is not selected");
-            return;
+        const xError = document.getElementById("x-error");
+        xError.textContent = "Невозможно определить координаты: сначала выберите X на форме!";
+        xError.style.display = "block";
+        logFront("WARN", "Canvas click ignored: X is not selected");
+        return;
     }
 
-
     if (!validateAndSetR()) {
-        document.getElementById("r-error").textContent = "Невозможно определить координаты: сначала выберите R!";
+        const rError = document.getElementById("r-error");
+        rError.textContent = "Невозможно определить координаты: сначала выберите R!";
+        rError.style.display = "block";
         logFront("WARN", "Canvas click ignored: R is not selected");
         return;
     }
@@ -153,60 +142,25 @@ canvas.addEventListener("click", function(event) {
     logFront("INFO", `Sending point from canvas click: x=${x}, y=${y}, r=${r}`);
     playSound();
 
-    $.ajax({
-        url: 'controller-servlet',
-        method: 'POST',
-        dataType: 'json',
-        data: {
-            x: x,
-            y: y,
-            r: r
-        },
-        success: function(data) {
-            if (!data.validatePoint) {
-                logFront("WARN", "Server rejected canvas point as invalid");
-                return;
-            }
-            logFront("INFO", `Server response: hit=${data.popadanie}, time=${data.currentTime}, exec=${data.executionTime}`);
-            addRow(x, y, r, data.popadanie, data.currentTime, data.executionTime);
-        },
-        error: function(xhr) {
-            logFront("ERROR", `Canvas point request failed: HTTP ${xhr.status}`);
-        }
-    });
+    document.getElementById("hiddenX").value = x;
+        document.getElementById("hiddenY").value = y;
+        document.getElementById("hiddenR").value = r;
+        form.submit();
 });
-
 
 function checkPoint() {
     if (!validateForm()) {
         logFront("WARN", "Client-side validation failed, request not sent");
-        return; // Прерываем отправку, если форма заполнена с ошибками
+        return;
     }
 
     logFront("INFO", `Sending point: x=${x}, y=${y}, r=${r}`);
     playSound();
 
-    $.ajax({
-        url: 'controller-servlet',
-        method: 'POST',
-        dataType: 'json',
-        data: {
-            x: x,
-            y: y,
-            r: r
-        },
-        success: function(data) {
-            if (!data.validatePoint) {
-                logFront("WARN", "Server rejected point as invalid");
-                return;
-            }
-            logFront("INFO", `Server response: hit=${data.popadanie}, time=${data.currentTime}, exec=${data.executionTime}`);
-            addRow(x, y, r, data.popadanie, data.currentTime, data.executionTime);
-        },
-        error: function(xhr) {
-            logFront("ERROR", `Point request failed: HTTP ${xhr.status}`);
-        }
-    });
+    document.getElementById("hiddenX").value = x;
+    document.getElementById("hiddenY").value = y;
+    document.getElementById("hiddenR").value = r;
+    form.submit();
 }
 
 function validateForm() {
@@ -317,7 +271,7 @@ function validateAndSetR() {
         showError("Для R должно быть выбрано только одно значение!");
         return false;
     }
-    const allowedR = [1, 2, 3, 4, 5];
+    const allowedR =  [1, 2, 3, 4, 5];
     let valR = parseInt(activeBtn.value, 10);
     if (isNaN(valR) || !allowedR.includes(valR)) {
         showError("Недопустимое значение R!");
@@ -361,7 +315,7 @@ function formatDateTime(isoString) {
 
 function clearHistory() {
     logFront("INFO", "Clearing history in DB");
-    fetch('controller-servlet?clear=1')
+    fetch(`${contextPath}/api/controller-servlet?clear=1`)
         .then(resp => {
             if (!resp.ok) logFront("ERROR", `Clear failed: HTTP ${resp.status}`);
             location.reload();
@@ -380,8 +334,8 @@ function sortTableByTimeDesc() {
 }
 
 function playSound() {
-    const audio = new Audio('applepay.mp3');
-    audio.play();
+    const audio = new Audio(`${contextPath}/api/applepay.mp3`);
+    audio.play().catch(() => {});
 }
 
 const rowsPerPage = 8;
@@ -392,7 +346,7 @@ let prevButton, nextButton, pageInfo, pageInput, goToPageBtn;
 
 document.addEventListener("DOMContentLoaded", () => {
     prevButton = document.getElementById('prev');
-   nextButton = document.getElementById('next');
+    nextButton = document.getElementById('next');
     pageInfo = document.getElementById('page-info');
     pageInput = document.getElementById('page-input');
     goToPageBtn = document.getElementById('go-to-page');
@@ -512,6 +466,7 @@ function updateUI() {
         newRow.insertCell(2).textContent = raw.r;
         newRow.insertCell(3).textContent = raw.popadanie;
         newRow.insertCell(4).textContent = formatDateTime(raw.timeStamp);
+        drawPoint(parseFloat(raw.x), parseFloat(raw.y), r || parseFloat(raw.r), raw.popadanie === "Попадание");
     }
 
     if (pageInfo) {
@@ -528,7 +483,7 @@ function updateUI() {
 
 function loadPage(page) {
     logFront("INFO", `Loading table page ${page}`);
-    return fetch(`controller-servlet?pageNumber=${page}&pageSize=${rowsPerPage}`)
+    return fetch(`${contextPath}/api/controller-servlet?pageNumber=${page}&pageSize=${rowsPerPage}`)
         .then(resp => resp.json())
         .then(data => {
             if (!data.points) {
@@ -555,7 +510,7 @@ function loadPage(page) {
 }
 
 function drawSavedPoints(page) {
-    fetch(`controller-servlet?pageNumber=${page}&pageSize=100`)
+    fetch(`${contextPath}/api/controller-servlet?pageNumber=${page}&pageSize=100`)
         .then(resp => resp.json())
         .then(data => {
             if (!data.points) return;

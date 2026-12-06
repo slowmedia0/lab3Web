@@ -8,7 +8,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 
 
-@WebServlet(GlobalDefs.pathController)
+@WebServlet(urlPatterns = {GlobalDefs.pathController, ""})
 public class ControllerServlet extends HttpServlet {
 
     @Override
