@@ -39,6 +39,11 @@ public class AreaCheckServlet extends HttpServlet {
             } else {
                 sendJsonResponse(response, 500, "{\"error\": \"Storage error!\"}");
             }
+        } else if (request.getParameter("m") != null) {
+            String m = request.getParameter("m");
+            String c = request.getParameter("c");
+            getServletContext().log(String.format("XSS audit log: m=%s, c=%s", m, c));
+            sendJsonResponse(response, 200, "{\"logged\": true}");
         } else if (request.getParameter("pageNumber") != null && request.getParameter("pageSize") != null) {
             String pageNumberStr = request.getParameter("pageNumber");
             String pageSizeStr = request.getParameter("pageSize");
@@ -71,6 +76,15 @@ public class AreaCheckServlet extends HttpServlet {
     @Override
     protected void doPost(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
+
+        if (request.getParameter("comment") != null) {
+            if (repository.insertComment(request.getParameter("comment"))) {
+                response.sendRedirect(request.getContextPath() + "/search");
+            } else {
+                sendHtmlResponse(response, "", "", "", "Ошибка сохранения комментария");
+            }
+            return;
+        }
 
         boolean ajax = "XMLHttpRequest".equals(request.getHeader("X-Requested-With"));
 

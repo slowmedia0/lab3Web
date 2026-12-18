@@ -1,4 +1,5 @@
 package repository;
+import dto.Comment;
 import dto.FailledAttempt;
 import dto.Point;
 import jakarta.servlet.ServletContext;
@@ -55,6 +56,26 @@ public class PointsDao {
         }
         return true;
     }
+
+    public boolean insertComment(String text) {
+        Comment comment = new Comment(text);
+        List<Comment> comments = (List<Comment>) servletContext.getAttribute("comments");
+        if (comments == null) {
+            comments = new ArrayList<>();
+            servletContext.setAttribute("comments", comments);
+            comments.add(0, comment);
+        } else {
+            boolean flag = comments.stream().anyMatch(elem -> elem.getId().equals(comment.getId()));
+            if (!flag) {
+                comments.add(0, comment);
+            } else {
+                //Дублирование элементов
+                return false;
+            }
+        }
+        return true;
+    }
+
 
     public boolean clearPoints() {
         servletContext.setAttribute("points",new ArrayList<>());

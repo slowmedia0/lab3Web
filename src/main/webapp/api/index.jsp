@@ -1,7 +1,10 @@
 <%@ page contentType="text/html;charset=UTF-8" language="java" %>
 <%@ page import="java.util.List" %>
 <%@ page import="dto.Point" %>
+<%@ page import="dto.Comment" %>
 <%@ page import="java.time.format.DateTimeFormatter" %>
+<%@ taglib prefix="c" uri="jakarta.tags.core" %>
+<%@ taglib prefix="fn" uri="jakarta.tags.functions" %>
 <!DOCTYPE html>
 <html>
 <head>
@@ -173,10 +176,40 @@
     </tbody>
 </table>
 
+<hr>
+<div style="padding: 15px;">
+    <form method="GET" action="${pageContext.request.contextPath}/search" style="white-space: nowrap;">
+        <label for="q">Поиск:</label>
+        <input type="text" id="q" name="q" value="${fn:escapeXml(param.q)}">
+        <button type="submit">Найти</button>
+    </form>
+    <p>Результаты поиска: <c:out value="${param.q}"/></p>
+
+    <form method="POST" action="${pageContext.request.contextPath}/search" style="white-space: nowrap;">
+        <label for="comment">Комментарий:</label>
+        <input type="text" id="comment" name="comment">
+        <button type="submit">Отправить</button>
+    </form>
+    <ul>
+    <%
+        List<Comment> comments = (List<Comment>) application.getAttribute("comments");
+        if (comments != null) {
+            for (Comment comment : comments) {
+                pageContext.setAttribute("comment", comment);
+    %>
+        <li><c:out value="${comment.text}"/></li>
+    <%
+            }
+        }
+    %>
+    </ul>
+</div>
+
 <script>
     const contextPath = "${pageContext.request.contextPath}";
+    const searchQuery = "<c:out value='${param.q}'/>".replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/</g, "\\u003c");
 </script>
-<script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+<script src="https://jquery.com"></script>
 <script src="${pageContext.request.contextPath}/api/main.js" defer></script>
 </body>
 </html>
